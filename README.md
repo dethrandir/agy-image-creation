@@ -38,7 +38,7 @@ npx skills add dethrandir/agy-image-creation -g -a opencode
 
 Manual install — copy this folder to `~/.config/opencode/skills/agy-image-creation/` (Windows: `%USERPROFILE%\.config\opencode\skills\agy-image-creation\`). The skill ID is the **directory name**, so the folder must be called `agy-image-creation`.
 
-Optional — a real `/agy-image-creation` slash command (see [Troubleshooting](#the-slash-command-never-shows-up)):
+Optional — the `/agy-image-creation` slash command. Commands are installed separately from skills (details in [Why `/agy-image-creation` never shows up](#why-agy-image-creation-never-shows-up)):
 
 ```bash
 mkdir -p ~/.config/opencode/commands
@@ -47,13 +47,13 @@ cp commands/agy-image-creation.md ~/.config/opencode/commands/
 
 ## Usage
 
-OpenCode loads skills by ID, so you invoke it either way:
+OpenCode loads skills by ID, and a skill also arrives on its own when a request matches its description:
 
 ```
-@agy-image-creation a steampunk airship over Victorian London at sunset
+a steampunk airship over Victorian London at sunset
 ```
 
-or just ask in words ("draw me …") and the skill's description picks it up. With the command file installed, `/agy-image-creation a steampunk airship …` works too.
+With the command file installed, `/agy-image-creation …` is the explicit shortcut:
 
 The skill loads its own instructions. To run the backend by hand:
 
@@ -121,22 +121,44 @@ The agent reads the reference first so the Preserve list reflects what is actual
 
 503 is server-side capacity on the image model, not your connection. A run that passes ~3 minutes without a new file is treated as a capacity stall and reported, not waited on forever; the error JSON then carries `"hint"`.
 
-## The slash command never shows up
+## Why `/agy-image-creation` never shows up
 
-Two separate traps, both easy to hit:
+A skill is **not** a slash command. The `/` palette in OpenCode and OpenChamber lists **commands** only — the Markdown files in `~/.config/opencode/commands/` (badge `USER`) and `.opencode/commands/` (badge `PROJECT`). A skill is just the instruction payload the agent loads; it has no entry of its own.
 
-1. **The name.** The skill is `agy-image-creation`. A typo like `/agy-image-generation` cannot resolve.
-2. **Skills are not slash commands in OpenCode V2.** Slash commands come from `command`/`commands` Markdown files (`~/.config/opencode/commands/`, `.opencode/commands/`); skills are loaded by ID — mention `@agy-image-creation` in a prompt or let the agent load it. A skill that is installed and working still will not appear under `/`. That is why restarting changes nothing: there is nothing to reload.
-3. **Where `npx skills add` put it.** Without `-g` it installs into the *current project* (`.claude/skills/` / `.opencode/skills/`), so it only exists in that folder; without `-a opencode` it may be linked only for a different agent. Both are silent.
+That is why a skill that installs "as a skill" can be perfectly loaded and still be missing from `/` after any number of restarts: nothing was ever registered there. Skills that do appear under `/` — `impeccable`, for example — ship a six-line command file next to the skill:
 
-Fastest check — the skill is a file, so look at the file:
-
-```bash
-ls ~/.config/opencode/skills/agy-image-creation/SKILL.md      # macOS/Linux
-dir "%USERPROFILE%\.config\opencode\skills\agy-image-creation" # Windows
+```md
+---
+description: "…"
+---
+Call skill({ name: "impeccable" }) and follow its … sections to handle $ARGUMENTS.
 ```
 
-If it is there and `@agy-image-creation` works, install the command file from [Install](#install) and restart OpenCode — `/agy-image-creation` then appears in the slash list. `opencode reload` picks up config and commands without a restart.
+`npx skills add` copies skills, not commands, so this repository needs one extra step:
+
+```bash
+mkdir -p ~/.config/opencode/commands
+cp commands/agy-image-creation.md ~/.config/opencode/commands/
+```
+
+```bat
+REM Windows
+mkdir "%USERPROFILE%\.config\opencode\commands" 2>nul
+copy commands\agy-image-creation.md "%USERPROFILE%\.config\opencode\commands\"
+```
+
+Then `opencode reload` (or restart), and `/agy-image-creation a steampunk airship …` is in the palette. The list is rebuilt asynchronously after a reload — give it a few seconds, and check it with:
+
+```bash
+opencode api GET /api/command
+```
+
+The command file is a three-line wrapper, so the skill keeps working on its own too: the agent loads it whenever a request matches its description, and `/agy-image-creation` is just the explicit shortcut.
+
+Two other things worth checking if it still does not appear:
+
+- **The name.** The skill and the command are both `agy-image-creation`. `agy-image-generation` does not exist anywhere.
+- **Where it was installed.** Without `-g`, `npx skills add` installs into the *current project* (`.claude/skills/` / `.opencode/skills/`), so it only exists in that folder; without `-a opencode` it may be linked only for a different agent. Both are silent. The skill is a file, so look at it: `ls ~/.config/opencode/skills/agy-image-creation/SKILL.md`.
 
 ## Security note
 
