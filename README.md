@@ -4,6 +4,8 @@ An agent skill that turns the [Antigravity CLI](https://github.com/google-gemini
 
 Give the agent a four-word idea ("cyberpunk street", "steampunk airship"); it expands the prompt, calls `agy` exactly once, grabs the result, verifies it, and shows it. Give it a reference image and a change ("make this cyberpunk, keep the composition") and it does img2img.
 
+Works on **Windows, macOS and Linux**.
+
 ## Why
 
 Most setups either have no image tool at all, or the image API costs money. But if `agy` is installed and logged in, its image backend is already there. The catch is that `agy` behaves like an autonomous developer: left alone it inspects the result, starts "polish" passes and regenerates, turning a 30-second generation into a 13-minute run.
@@ -11,41 +13,65 @@ Most setups either have no image tool at all, or the image API costs money. But 
 This skill enforces a strict one-shot contract and a watch-and-stop script:
 
 - the prompt says `generate_image exactly once`, no polish, no regenerate, no verify, no saving;
-- the script watches `agy`'s brain folder and kills `agy` the moment the new image stops growing;
+- the script watches `agy`'s brain folder and kills `agy` — and anything it spawned — the moment the new image stops growing;
 - the agent copies/converts the file itself, verifies it, and stops.
 
 Result: ~30–60 s for text-to-image, ~60–120 s for img2img, with the agent keeping control of files and retries.
 
+## Requirements
+
+| | |
+|---|---|
+| `agy` | installed, logged in, on `PATH` — check with `agy --version` (Windows: `agy.exe`) |
+| Python | 3.9+ with [Pillow](https://pypi.org/project/pillow/): `python3 -m pip install pillow` (Windows: `py -3 -m pip install pillow`) |
+| Shell | none required for the runner; `bash` is only used by the POSIX wrapper |
+
+No `find`, `date`, `mktemp` or GNU coreutils needed — the runner is pure Python, so macOS's BSD userland and Windows are fine.
+
 ## Install
 
 ```bash
-npx skills add dethrandir/agy-image-creation
+npx skills add dethrandir/agy-image-creation -g -a opencode
 ```
 
-Or manually copy the `agy-image-creation` folder into your agent's skills directory (for OpenCode: `~/.config/opencode/skills/`).
+`-g` installs at user level (without it the skill lands in the *current folder* and only exists there), and `-a opencode` links it into `~/.config/opencode/skills/`. Use `-a '*'` to link every detected agent, or drop `-a` and pick from the prompt.
 
-## Requirements
+Manual install — copy this folder to `~/.config/opencode/skills/agy-image-creation/` (Windows: `%USERPROFILE%\.config\opencode\skills\agy-image-creation\`). The skill ID is the **directory name**, so the folder must be called `agy-image-creation`.
 
-- `agy` (Antigravity CLI) installed and logged in — check with `agy --version`
-- `python3` with Pillow (`PIL`) for output validation/conversion
-- A POSIX shell (`bash`), `find`, `date`
+Optional — a real `/agy-image-creation` slash command (see [Troubleshooting](#the-slash-command-never-shows-up)):
+
+```bash
+mkdir -p ~/.config/opencode/commands
+cp commands/agy-image-creation.md ~/.config/opencode/commands/
+```
 
 ## Usage
 
-Just ask, or invoke the skill directly:
+OpenCode loads skills by ID, so you invoke it either way:
 
 ```
-/agy-image-creation a steampunk airship over Victorian London at sunset
-/agy-image-creation make this image cyberpunk, keep the same street and framing
+@agy-image-creation a steampunk airship over Victorian London at sunset
 ```
 
-The skill loads its own instructions. If you want to run the backend by hand:
+or just ask in words ("draw me …") and the skill's description picks it up. With the command file installed, `/agy-image-creation a steampunk airship …` works too.
+
+The skill loads its own instructions. To run the backend by hand:
 
 ```bash
+# macOS / Linux / WSL
 bash scripts/agy-image.sh \
   "Call generate_image exactly once. Subject: ... . No text, no watermark. Do not polish, do not regenerate, do not verify. After the call reply with only the image path." \
   "/absolute/path/output.png" \
   240
+
+# or the same runner directly, on any OS
+python3 scripts/agy_image.py "<prompt>" "/absolute/path/output.png" 240
+```
+
+On Windows use the Python entry point, from `cmd` or PowerShell:
+
+```bat
+py -3 scripts\agy_image.py "<prompt>" "C:\Users\you\Pictures\out.png" 240
 ```
 
 It prints one JSON line:
@@ -53,6 +79,8 @@ It prints one JSON line:
 ```json
 {"status":"ok","target":"/abs/output.png","source":"/home/you/.gemini/antigravity-cli/brain/.../img.jpg","dimensions":"1152x864","elapsed":100,"attempts":1}
 ```
+
+Windows targets come back as `"C:\\Users\\you\\Pictures\\out.png"` — valid JSON, because the runner serialises with a JSON encoder instead of `printf`.
 
 ## img2img
 
@@ -69,6 +97,20 @@ After the single call reply with only the image path.
 
 The agent reads the reference first so the Preserve list reflects what is actually in the image, then compares the output against it before presenting.
 
+## Platform notes
+
+| | Linux | macOS | Windows |
+|---|---|---|---|
+| Runner | `agy_image.py` (via `agy-image.sh`) | same | `agy_image.py` |
+| Brain folder | `~/.gemini/antigravity-cli/brain` | same | `%USERPROFILE%\.gemini\antigravity-cli\brain` |
+| Stop | `SIGTERM`/`SIGKILL` to the process group | same | `taskkill /F /T` |
+| Python | `python3` | `python3` | `py -3` or `python` |
+
+- The brain folder is resolved with `pathlib.Path.home()`, so `%USERPROFILE%` is honoured even when `HOME` is unset. Override it with `AGY_BRAIN_DIR` if `agy` keeps its brain elsewhere (WSL, portable installs, custom `--settings`).
+- Paths and prompts are passed as an argument list, never through a shell, so spaces, quotes, `%`, `$` and non-ASCII names are safe on every platform.
+- Missing output directories are created.
+- The runner kills the whole process tree, not just `agy`: on Windows `taskkill /T`, elsewhere the process group. Leftover `agy` processes were the reason a "finished" run kept burning CPU.
+
 ## Timing and capacity
 
 | Flow | Typical |
@@ -77,7 +119,24 @@ The agent reads the reference first so the Preserve list reflects what is actual
 | img2img | 60–120 s |
 | `HTTP 503 No capacity available for model gemini-nano-banana-3` | `agy` retries internally; add 10–60 s |
 
-503 is server-side capacity on the image model, not your connection. A run that passes ~3 minutes without a new file is treated as a capacity stall and reported, not waited on forever.
+503 is server-side capacity on the image model, not your connection. A run that passes ~3 minutes without a new file is treated as a capacity stall and reported, not waited on forever; the error JSON then carries `"hint"`.
+
+## The slash command never shows up
+
+Two separate traps, both easy to hit:
+
+1. **The name.** The skill is `agy-image-creation`. A typo like `/agy-image-generation` cannot resolve.
+2. **Skills are not slash commands in OpenCode V2.** Slash commands come from `command`/`commands` Markdown files (`~/.config/opencode/commands/`, `.opencode/commands/`); skills are loaded by ID — mention `@agy-image-creation` in a prompt or let the agent load it. A skill that is installed and working still will not appear under `/`. That is why restarting changes nothing: there is nothing to reload.
+3. **Where `npx skills add` put it.** Without `-g` it installs into the *current project* (`.claude/skills/` / `.opencode/skills/`), so it only exists in that folder; without `-a opencode` it may be linked only for a different agent. Both are silent.
+
+Fastest check — the skill is a file, so look at the file:
+
+```bash
+ls ~/.config/opencode/skills/agy-image-creation/SKILL.md      # macOS/Linux
+dir "%USERPROFILE%\.config\opencode\skills\agy-image-creation" # Windows
+```
+
+If it is there and `@agy-image-creation` works, install the command file from [Install](#install) and restart OpenCode — `/agy-image-creation` then appears in the slash list. `opencode reload` picks up config and commands without a restart.
 
 ## Security note
 
@@ -86,7 +145,10 @@ The script runs `agy --dangerously-skip-permissions` in print mode. That flag au
 ## Files
 
 - `SKILL.md` — the skill instructions: one-shot contract, img2img, verification, timing
-- `scripts/agy-image.sh` — watch-and-stop runner, output copy/conversion, validation, one retry
+- `scripts/agy_image.py` — cross-platform watch-and-stop runner, output copy/conversion, validation, one retry
+- `scripts/agy-image.sh` — POSIX wrapper kept for existing setups; calls `agy_image.py`
+- `commands/agy-image-creation.md` — optional OpenCode slash command that loads the skill
+- `tests/test_runner.py` — smoke tests against a fake `agy`: `python3 -m unittest discover -s tests -v`
 
 ## License
 
