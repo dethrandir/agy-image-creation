@@ -74,8 +74,6 @@ REM Windows, cmd or PowerShell — absolute path with a drive letter
 py -3 scripts\agy_image.py "<one-shot contract prompt>" "C:\Users\you\Pictures\output.png" 240
 ```
 
-`bash scripts/agy-image.sh <prompt> <target> [timeout]` still works on macOS/Linux as a wrapper for existing setups.
-
 It prints one JSON line:
 
 ```json
@@ -84,7 +82,7 @@ It prints one JSON line:
 
 Exit code is non-zero on failure; the JSON then carries `error` and `agy_tail`, plus `hint` when the backend reported 503/capacity. The script handles: absolute-path check, image-format normalization to the target extension, decode validation with retry while the file flushes, one automatic retry when agy produced nothing usable, creating missing output directories, and a hard wall-clock stop at timeout+15 s across attempts.
 
-The brain folder is `~/.gemini/antigravity-cli/brain` on macOS/Linux and `%USERPROFILE%\.gemini\antigravity-cli\brain` on Windows, resolved with `pathlib.Path.home()`. If `agy` keeps it elsewhere (portable install, custom `--settings`, WSL drive), set `AGY_BRAIN_DIR` to the real path.
+The brain folder is `~/.gemini/antigravity-cli/brain` (`%USERPROFILE%` on Windows), resolved with `pathlib.Path.home()`. Set `AGY_BRAIN_DIR` if `agy` keeps it somewhere else.
 
 ## Implementation
 
