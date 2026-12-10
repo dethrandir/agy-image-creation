@@ -1,8 +1,26 @@
 # Installs the agy-image-creation skill and its /agy-image-creation command.
 # Re-run it to update.
+#
+#   irm https://raw.githubusercontent.com/dethrandir/agy-image-creation/main/install.ps1 | iex
+#
+# Run from a checkout, it installs that checkout; piped, it downloads the repo.
 $ErrorActionPreference = "Stop"
 
-$root = Split-Path -Parent $MyInvocation.MyCommand.Path
+$repo = "dethrandir/agy-image-creation"
+$branch = if ($env:AGY_IMAGE_BRANCH) { $env:AGY_IMAGE_BRANCH } else { "main" }
+$root = $PSScriptRoot
+
+if (-not $root -or -not (Test-Path (Join-Path $root "SKILL.md"))) {
+    $tmp = Join-Path ([IO.Path]::GetTempPath()) ("agy-image-" + [guid]::NewGuid().ToString("N"))
+    New-Item -ItemType Directory -Force -Path $tmp | Out-Null
+    $zip = Join-Path $tmp "src.zip"
+    Write-Host "Downloading $repo ($branch)..."
+    [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
+    (New-Object Net.WebClient).DownloadFile("https://codeload.github.com/$repo/zip/refs/heads/$branch", $zip)
+    Expand-Archive -LiteralPath $zip -DestinationPath $tmp -Force
+    $root = (Get-ChildItem -Path $tmp -Directory)[0].FullName
+}
+
 $home_dir = if ($HOME) { $HOME } else { $env:USERPROFILE }
 $config = Join-Path $home_dir ".config\opencode"
 $skill = Join-Path $config "skills\agy-image-creation"

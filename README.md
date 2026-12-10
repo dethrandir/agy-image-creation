@@ -7,20 +7,26 @@ Give it four words — it writes the prompt, calls `agy` once, grabs the file, c
 ## Install
 
 ```bash
-git clone https://github.com/dethrandir/agy-image-creation
-cd agy-image-creation
-./install.sh
+curl -fsSL https://raw.githubusercontent.com/dethrandir/agy-image-creation/main/install.sh | bash
 ```
 
-On Windows, open PowerShell in the cloned folder and run `.\install.cmd` instead.
+No `curl`? Same line with `wget`:
 
-Restart OpenCode, then:
+```bash
+wget -qO- https://raw.githubusercontent.com/dethrandir/agy-image-creation/main/install.sh | bash
+```
+
+Windows, PowerShell:
+
+```powershell
+irm https://raw.githubusercontent.com/dethrandir/agy-image-creation/main/install.ps1 | iex
+```
+
+It installs everything, warns about a missing `agy` or Pillow, and re-running it updates. Then restart OpenCode and run:
 
 ```
 /agy-image-creation a steampunk airship over Victorian London at sunset
 ```
-
-Re-run the installer to update.
 
 ## What it needs
 
@@ -63,7 +69,7 @@ The runner calls `agy --dangerously-skip-permissions` in print mode, which auto-
 
 - `SKILL.md` — the instructions: one-shot contract, img2img, verification
 - `scripts/agy_image.py` — the runner: watch-and-stop, copy, convert, validate, one retry
-- `install.sh` / `install.cmd` — installs the skill and the `/agy-image-creation` command
+- `install.sh` / `install.ps1` — installs the skill and the `/agy-image-creation` command
 - `tests/test_runner.py` — `python3 -m unittest discover -s tests -v`
 
 ## License
